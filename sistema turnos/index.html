@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f6f2">
+  <title>Turnos médicos | Clínica</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            ink: '#172c2a',
+            forest: '#175a4b',
+            limewash: '#dce9d5',
+            paper: '#f4f6f2',
+            coral: '#d9674f'
+          },
+          fontFamily: {
+            display: ['Georgia', 'serif'],
+            sans: ['Trebuchet MS', 'Arial', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root { color-scheme: light; }
+    body { background-color: #f4f6f2; }
+    .grain { background-image: radial-gradient(#175a4b12 .7px, transparent .7px); background-size: 8px 8px; }
+    .turno-row { animation: arrive .25s ease both; }
+    @keyframes arrive { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+    @media print {
+      body { background: white !important; }
+      .no-print, #turno-form-section, #filters, #alerts, .action-cell { display: none !important; }
+      main { max-width: none !important; padding: 0 !important; }
+      .print-surface { border: 0 !important; box-shadow: none !important; }
+      .grain { background-image: none; }
+      table { font-size: 10pt; }
+    }
+  </style>
+</head>
+<body class="min-h-screen font-sans text-ink antialiased grain">
+  <header class="border-b border-ink/10 bg-paper/90">
+    <div class="mx-auto flex max-w-7xl items-center justify-between gap-5 px-5 py-5 sm:px-8">
+      <a class="flex items-center gap-3" href="#inicio" aria-label="Inicio, Gestión de turnos">
+        <span class="grid h-11 w-11 place-items-center rounded-xl bg-forest text-lg font-bold text-white">CM</span>
+        <span>
+          <span class="block font-display text-xl font-bold tracking-tight">Turnos médicos</span>
+          <span class="block text-xs text-ink/60">Clínica · Agenda de consultas</span>
+        </span>
+      </a>
+      <div class="no-print flex items-center gap-2">
+        <button id="export-csv" class="rounded-lg border border-forest/25 bg-white px-3 py-2 text-sm font-semibold text-forest transition hover:bg-limewash" type="button">Exportar CSV</button>
+        <button id="print-report" class="rounded-lg bg-forest px-3 py-2 text-sm font-semibold text-white transition hover:bg-ink" type="button">Imprimir reporte</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="inicio" class="mx-auto max-w-7xl px-5 py-7 sm:px-8 sm:py-10">
+    <nav class="no-print mb-6 flex flex-wrap gap-2 rounded-xl border border-ink/10 bg-white p-3" aria-label="Menú principal">
+      <a class="rounded-lg bg-forest px-4 py-2 text-sm font-semibold text-white hover:bg-ink" href="#turno-form-section">Registrar</a>
+      <a class="rounded-lg border border-ink/15 px-4 py-2 text-sm font-semibold hover:bg-paper" href="#turnos-section">Visualizar</a>
+      <a class="rounded-lg border border-ink/15 px-4 py-2 text-sm font-semibold hover:bg-paper" href="#filters">Consultar</a>
+      <a class="rounded-lg border border-ink/15 px-4 py-2 text-sm font-semibold hover:bg-paper" href="#disponibilidad">Reporte</a>
+      <button id="exit-app" class="ml-auto rounded-lg border border-coral/30 px-4 py-2 text-sm font-semibold text-coral hover:bg-rose-50" type="button">Salir</button>
+    </nav>
+
+    <section class="mb-8 grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
+      <div>
+        <p class="mb-2 text-xs font-bold uppercase tracking-[.16em] text-forest">Agenda de la clínica</p>
+        <h1 class="font-display text-3xl font-bold leading-tight sm:text-4xl">Turnos de pacientes</h1>
+        <p class="mt-2 max-w-xl text-sm leading-6 text-ink/65">Agenda consultas y revisa la disponibilidad por día y horario.</p>
+      </div>
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:min-w-[520px]">
+        <div class="border-l-2 border-forest pl-3"><p class="text-xs text-ink/60">Total</p><p id="stat-total" class="mt-1 text-2xl font-bold">0</p></div>
+        <div class="border-l-2 border-amber-500 pl-3"><p class="text-xs text-ink/60">Agendados</p><p id="stat-booked" class="mt-1 text-2xl font-bold">0</p></div>
+        <div class="border-l-2 border-sky-600 pl-3"><p class="text-xs text-ink/60">Atendidos</p><p id="stat-attended" class="mt-1 text-2xl font-bold">0</p></div>
+        <div class="border-l-2 border-coral pl-3"><p class="text-xs text-ink/60">Prioritarios</p><p id="stat-priority" class="mt-1 text-2xl font-bold">0</p></div>
+      </div>
+    </section>
+
+    <div id="alerts" class="mb-5 space-y-2" aria-live="polite"></div>
+
+    <section id="turno-form-section" class="mb-8 overflow-hidden rounded-xl border border-ink/10 bg-white shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-ink/10 px-5 py-4 sm:px-6">
+        <div>
+          <p class="text-xs font-bold uppercase tracking-[.14em] text-forest">Registro de pacientes</p>
+          <h2 id="form-title" class="mt-1 font-display text-xl font-bold">Agendar turno</h2>
+        </div>
+        <span class="rounded-full bg-limewash px-3 py-1 text-xs font-semibold text-forest">Lunes a viernes · 08:00–17:00 · bloques de 15 min</span>
+      </div>
+      <form id="turno-form" class="grid gap-4 px-5 py-5 sm:grid-cols-2 lg:grid-cols-6 sm:px-6">
+        <input id="turno-id" type="hidden">
+        <label class="text-sm font-semibold">Cédula
+          <input id="cedula" name="cedula" required maxlength="20" autocomplete="off" placeholder="Identificación" class="mt-1.5 block w-full rounded-lg border border-ink/20 bg-white px-3 py-2.5 font-normal outline-none transition placeholder:text-ink/35 focus:border-forest focus:ring-2 focus:ring-forest/15">
+        </label>
+        <label class="text-sm font-semibold lg:col-span-2">Nombres
+          <input id="nombres" name="nombres" required maxlength="100" autocomplete="name" placeholder="Nombres y apellidos" class="mt-1.5 block w-full rounded-lg border border-ink/20 bg-white px-3 py-2.5 font-normal outline-none transition placeholder:text-ink/35 focus:border-forest focus:ring-2 focus:ring-forest/15">
+        </label>
+        <label class="text-sm font-semibold">Edad
+          <input id="edad" name="edad" type="number" required min="0" max="120" step="1" placeholder="Años" class="mt-1.5 block w-full rounded-lg border border-ink/20 bg-white px-3 py-2.5 font-normal outline-none focus:border-forest focus:ring-2 focus:ring-forest/15">
+        </label>
+        <label class="text-sm font-semibold lg:col-span-2">Especialidad
+          <input id="especialidad" name="especialidad" required maxlength="80" placeholder="Ej. Medicina general" class="mt-1.5 block w-full rounded-lg border border-ink/20 bg-white px-3 py-2.5 font-normal outline-none focus:border-forest focus:ring-2 focus:ring-forest/15">
+        </label>
+        <label class="text-sm font-semibold">Día del turno
+          <input id="fecha" name="fecha" type="date" required class="mt-1.5 block w-full rounded-lg border border-ink/20 bg-white px-3 py-2.5 font-normal outline-none focus:border-forest focus:ring-2 focus:ring-forest/15">
+        </label>
+        <label class="text-sm font-semibold">Hora disponible
+          <select id="hora" name="hora" required class="mt-1.5 block w-full rounded-lg border border-ink/20 bg-white px-3 py-2.5 font-normal outline-none focus:border-forest focus:ring-2 focus:ring-forest/15"></select>
+        </label>
+        <label class="text-sm font-semibold">Valor de consulta (USD)
+          <input id="valor-consulta" name="valorConsulta" type="number" required min="0" step="0.01" placeholder="0.00" class="mt-1.5 block w-full rounded-lg border border-ink/20 bg-white px-3 py-2.5 font-normal outline-none focus:border-forest focus:ring-2 focus:ring-forest/15">
+        </label>
+        <label class="flex items-center gap-2 self-end rounded-lg border border-ink/15 px-3 py-3 text-sm font-semibold">
+          <input id="prioritaria" type="checkbox" class="h-4 w-4 accent-forest">
+          Atención prioritaria
+        </label>
+        <label class="text-sm font-semibold">Código <span class="font-normal text-ink/45">(opcional)</span>
+          <input id="codigo" name="codigo" maxlength="24" placeholder="Automático" class="mt-1.5 block w-full rounded-lg border border-ink/20 bg-white px-3 py-2.5 font-normal outline-none placeholder:text-ink/35 focus:border-forest focus:ring-2 focus:ring-forest/15">
+        </label>
+        <div class="flex items-end gap-2 sm:col-span-2 lg:col-span-6">
+          <button id="save-turno" class="rounded-lg bg-forest px-5 py-2.5 text-sm font-bold text-white transition hover:bg-ink" type="submit">Agendar turno</button>
+          <button id="cancel-edit" class="hidden rounded-lg border border-ink/20 px-4 py-2.5 text-sm font-semibold transition hover:bg-paper" type="button">Descartar edición</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="disponibilidad" class="print-surface mb-8 overflow-hidden rounded-xl border border-ink/10 bg-white shadow-sm">
+      <div class="flex flex-wrap items-end justify-between gap-4 border-b border-ink/10 px-5 py-4 sm:px-6">
+        <div>
+          <p class="text-xs font-bold uppercase tracking-[.14em] text-forest">Agenda</p>
+          <h2 class="mt-1 font-display text-xl font-bold">Reporte semanal de disponibilidad</h2>
+          <p class="mt-1 text-xs text-ink/55">Los turnos cancelados liberan su horario.</p>
+        </div>
+        <label class="no-print text-sm font-semibold">Selecciona un día de la semana
+          <input id="availability-date" type="date" class="mt-1 block rounded-lg border border-ink/20 bg-white px-3 py-2 font-normal outline-none focus:border-forest">
+        </label>
+      </div>
+      <div class="overflow-x-auto p-4 sm:p-6">
+        <table class="w-full min-w-[760px] border-collapse text-sm">
+          <thead id="availability-head" class="bg-paper text-xs uppercase tracking-wide text-ink/60"></thead>
+          <tbody id="availability-body" class="divide-y divide-ink/8"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="turnos-section" class="print-surface mb-8 overflow-hidden rounded-xl border border-ink/10 bg-white shadow-sm">
+      <div class="flex flex-wrap items-end justify-between gap-4 border-b border-ink/10 px-5 py-4 sm:px-6">
+        <div>
+          <p class="text-xs font-bold uppercase tracking-[.14em] text-forest">Citas médicas</p>
+          <h2 class="mt-1 font-display text-xl font-bold">Turnos agendados</h2>
+        </div>
+        <div id="filters" class="grid w-full gap-2 sm:w-auto sm:grid-cols-3">
+          <label class="sr-only" for="search">Buscar turnos</label>
+          <input id="search" type="search" placeholder="Buscar cédula, paciente o especialidad" class="min-w-52 rounded-lg border border-ink/20 px-3 py-2 text-sm outline-none focus:border-forest focus:ring-2 focus:ring-forest/15">
+          <label class="sr-only" for="filter-estado">Filtrar por estado</label>
+          <select id="filter-estado" class="rounded-lg border border-ink/20 bg-white px-3 py-2 text-sm outline-none focus:border-forest"></select>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[850px] text-left text-sm">
+          <thead class="bg-paper text-xs uppercase tracking-wide text-ink/60">
+            <tr>
+              <th class="px-5 py-3 font-bold sm:px-6">Día / hora</th>
+              <th class="px-4 py-3 font-bold">Paciente</th>
+              <th class="px-4 py-3 font-bold">Especialidad</th>
+              <th class="px-4 py-3 font-bold">Valor</th>
+              <th class="px-4 py-3 font-bold">Prioridad</th>
+              <th class="px-4 py-3 font-bold">Estado</th>
+              <th class="action-cell px-5 py-3 font-bold sm:px-6">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="turnos-body" class="divide-y divide-ink/8"></tbody>
+        </table>
+      </div>
+      <div id="empty-state" class="hidden px-6 py-12 text-center">
+        <p class="font-display text-lg font-bold">No hay turnos para mostrar</p>
+        <p class="mt-1 text-sm text-ink/55">Agenda una cita o ajusta los filtros.</p>
+      </div>
+      <div class="border-t border-ink/10 px-5 py-3 text-xs text-ink/55 sm:px-6"><span id="result-count">0 turnos</span></div>
+    </section>
+
+    <footer class="py-7 text-center text-xs text-ink/45">Los datos se guardan en este navegador. Horario de atención: lunes a viernes, 08:00–17:00.</footer>
+  </main>
+
+  <section id="exit-screen" class="hidden min-h-screen grid place-items-center px-5 text-center">
+    <div class="max-w-md rounded-xl border border-ink/10 bg-white p-8 shadow-sm">
+      <h1 class="font-display text-2xl font-bold">Sesión finalizada</h1>
+      <p class="mt-2 text-sm text-ink/65">Puedes cerrar esta pestaña o volver a la aplicación.</p>
+      <button id="return-app" class="mt-5 rounded-lg bg-forest px-5 py-2.5 text-sm font-bold text-white hover:bg-ink" type="button">Volver a la aplicación</button>
+    </div>
+  </section>
+
+  <script type="module" src="./js/AppUI.js"></script>
+</body>
+</html>
